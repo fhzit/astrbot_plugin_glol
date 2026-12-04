@@ -35,11 +35,10 @@ from .lib.targets import TargetStore
 
 PLUGIN_NAME = "astrbot_plugin_glol"
 
-# 指令别名：中文为主，英文短名方便手机输入（别名里不重复主指令名）。
-STATS_COMMANDS = {"glol", "桂林数据", "桂林在线", "在线人数"}
+# 指令别名：主指令就是群里最常说的那句；别名只保留英文短名。
+STATS_COMMANDS = {"glol"}
 FEEDBACK_COMMANDS = {"glol反馈"}
 STATUS_COMMANDS = {"glol状态"}
-TARGET_COMMANDS = {"glol目标"}
 
 
 def _group_id(event: AstrMessageEvent) -> str:
@@ -64,7 +63,7 @@ def _data_dir() -> str:
     PLUGIN_NAME,
     "fhzit",
     "查询网上桂林在线数据，并把用户反馈推送到白名单群",
-    "v1.0.0",
+    "v1.1.0",
 )
 class GlolPlugin(Star):
     """网上桂林数据助手。"""
@@ -113,12 +112,12 @@ class GlolPlugin(Star):
         if not config.group_ids:
             logger.warning(
                 "[GLOL] 群号白名单为空：群内指令不会生效；"
-                "把机器人拉进群后发送 /glol目标 可取得会话标识。"
+                "把机器人拉进群后，在群里发一次 /在线人数，插件会自动记住该群会话。"
             )
         if not config.admin_ready:
             logger.info(
-                "[GLOL] 未配置 admin_email / admin_password："
-                "今日访客与用户总数不可用，其余数据照常查询。"
+                "[GLOL] 未配置管理员账号：今日访客与用户总数不可用，其余数据照常查询。"
+                "在插件设置页填写管理员邮箱与密码即可开启。"
             )
         if not config.bridge_ready:
             logger.info("[GLOL] 未配置 bridge_token：自动反馈推送已关闭。")
@@ -187,22 +186,22 @@ class GlolPlugin(Star):
         group_id = _group_id(event)
         if group_id:
             if not self.plugin_config.is_group_allowed(group_id):
-                return "本群未在「网上桂林」插件的白名单内，暂时不能查询。"
+                return "**本群未授权**\n\n本群不在「网上桂林」插件的群号白名单内，暂时不能查询。"
             # 白名单群的会话标识是主动推送最可靠的来源，顺手记下来。
             if self.targets.remember(group_id, event.unified_msg_origin):
                 self.targets.save()
             return None
         if not self.plugin_config.allow_private:
-            return "请在已授权的群聊中使用，或让管理员开启私聊查询。"
+            return "**请在群聊中使用**\n\n私聊查询已关闭，或让管理员在插件设置里开启「允许私聊查询」。"
         return None
 
     # ------------------------------------------------------------------
     # 指令
     # ------------------------------------------------------------------
 
-    @filter.command("桂林", alias=STATS_COMMANDS)
+    @filter.command("在线人数", alias=STATS_COMMANDS)
     async def glol_stats(self, event: AstrMessageEvent):
-        """查询网上桂林实时数据：/桂林"""
+        """查询网上桂林实时数据：/在线人数"""
         denied = self._gate(event)
         if denied:
             yield event.plain_result(denied)
@@ -211,9 +210,9 @@ class GlolPlugin(Star):
         snapshot = await self.stats.snapshot()
         if not snapshot.live_ok and not snapshot.admin_ok:
             yield event.plain_result(
-                "暂时连不上网上桂林的数据接口"
-                + (f"（{snapshot.live_error}）" if snapshot.live_error else "")
-                + "，请稍后再试。"
+                "**暂时连不上数据接口**\n\n"
+                + (f"错误：`{snapshot.live_error}`\n\n" if snapshot.live_error else "")
+                + "请稍后再试。"
             )
             return
 
@@ -224,9 +223,8 @@ class GlolPlugin(Star):
                 snapshot.admin,
                 snapshot.visitors,
                 prefix=self.plugin_config.message_prefix,
-                style=self.plugin_config.format_style,
             )
-            yield event.plain_result(text + "\n（在线数据暂时取不到）")
+            yield event.plain_result(text + "\n\n> 在线数据暂时取不到。")
             return
 
         text = format_stats(
@@ -234,28 +232,31 @@ class GlolPlugin(Star):
             snapshot.admin,
             snapshot.visitors,
             prefix=self.plugin_config.message_prefix,
-            style=self.plugin_config.format_style,
         )
         if not snapshot.admin_ok:
-            text += "\n（今日访客与用户总数需要管理员账号，暂不可用）"
+            text += "\n\n> 今日访客与用户总数需要管理员账号，暂不可用。"
         yield event.plain_result(text)
 
-    @filter.command("桂林反馈", alias=FEEDBACK_COMMANDS)
+    @filter.command("反馈列表", alias=FEEDBACK_COMMANDS)
     async def glol_feedback(self, event: AstrMessageEvent):
-        """查看待处理反馈列表：/桂林反馈"""
+        """查看待处理反馈列表：/反馈列表"""
         denied = self._gate(event)
         if denied:
             yield event.plain_result(denied)
             return
 
         if not self.plugin_config.bridge_ready:
-            yield event.plain_result("管理员未配置 bridge_token，无法读取反馈队列。")
+            yield event.plain_result(
+                "**反馈队列未启用**\n\n管理员未填写反馈队列令牌，无法读取反馈队列。"
+            )
             return
 
         try:
             items = await self.client.pending_feedback()
         except GlolError as exc:
-            yield event.plain_result(f"读取反馈队列失败：{exc.detail or exc.code}")
+            yield event.plain_result(
+                f"**读取反馈队列失败**\n\n错误：`{exc.detail or exc.code}`"
+            )
             return
 
         yield event.plain_result(
@@ -281,23 +282,3 @@ class GlolPlugin(Star):
             prefix=self.plugin_config.message_prefix,
         )
         yield event.plain_result(text)
-
-    @filter.command("桂林目标", alias=TARGET_COMMANDS)
-    async def glol_target(self, event: AstrMessageEvent):
-        """返回当前会话标识，便于填写配置：/桂林目标"""
-        denied = self._gate(event)
-        if denied:
-            yield event.plain_result(denied)
-            return
-
-        group_id = _group_id(event)
-        lines = ["当前会话标识（复制到 push_umos 或群号白名单）：", event.unified_msg_origin]
-        if group_id:
-            lines.append(f"群号：{group_id}")
-            if self.plugin_config.is_group_allowed(group_id):
-                lines.append("本群已在白名单内。")
-            else:
-                lines.append("本群还不在白名单内，把上面的群号填进 group_ids 即可。")
-        else:
-            lines.append("这是私聊会话；主动推送建议使用群聊会话标识。")
-        yield event.plain_result("\n".join(lines))

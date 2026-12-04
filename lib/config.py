@@ -19,7 +19,6 @@ DEFAULT_POLL_SECONDS = 120
 MIN_POLL_SECONDS = 30
 DEFAULT_PUSH_LIMIT = 5
 DEFAULT_FEEDBACK_CHARS = 300
-DEFAULT_FORMAT_STYLE = "plain"
 DEFAULT_PREFIX = "网上桂林"
 
 # 群标识：OneBot 是纯数字群号，QQ 官方适配器是字母数字 openid。
@@ -127,11 +126,6 @@ def normalize_statuses(value: Any) -> List[str]:
     return seen
 
 
-def _format_style(value: Any) -> str:
-    style = str(value or "").strip().lower()
-    return style if style in {"markdown", "plain"} else DEFAULT_FORMAT_STYLE
-
-
 @dataclass
 class GlolConfig:
     """插件运行期配置，字段名与 ``_conf_schema.json`` 一一对应。"""
@@ -153,7 +147,6 @@ class GlolConfig:
     request_timeout_seconds: int = DEFAULT_TIMEOUT
     cache_seconds: int = DEFAULT_CACHE_SECONDS
     message_prefix: str = DEFAULT_PREFIX
-    format_style: str = DEFAULT_FORMAT_STYLE
     dropped_groups: List[str] = field(default_factory=list)
     dropped_umos: List[str] = field(default_factory=list)
 
@@ -192,7 +185,6 @@ class GlolConfig:
             request_timeout_seconds=_as_int(mapping.get("request_timeout_seconds"), DEFAULT_TIMEOUT, minimum=1),
             cache_seconds=_as_int(mapping.get("cache_seconds"), DEFAULT_CACHE_SECONDS, minimum=0),
             message_prefix=DEFAULT_PREFIX if prefix is None else str(prefix).strip(),
-            format_style=_format_style(mapping.get("format_style")),
             dropped_groups=dropped_group_values(raw_groups),
             dropped_umos=dropped_umo_values(raw_umos),
         )

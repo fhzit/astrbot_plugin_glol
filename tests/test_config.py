@@ -30,7 +30,6 @@ def test_defaults():
     assert config.base_url == DEFAULT_BASE_URL
     assert config.group_ids == []
     assert config.feedback_push_statuses == ["submitted", "need_info"]
-    assert config.format_style == "plain"
     assert config.admin_ready is False
     assert config.bridge_ready is False
 
@@ -99,9 +98,10 @@ def test_derived_umos():
     assert config.push_umos == ["lark:GroupMessage:x"]
 
 
-def test_format_style_fallback():
-    assert GlolConfig.from_mapping({"format_style": "MARKDOWN"}).format_style == "markdown"
-    assert GlolConfig.from_mapping({"format_style": "html"}).format_style == "plain"
+def test_output_is_always_markdown():
+    """输出格式固定 markdown：配置里已没有风格开关，旧键也不会报错。"""
+    assert not hasattr(GlolConfig.from_mapping({}), "format_style")
+    GlolConfig.from_mapping({"format_style": "plain"})  # 旧配置不炸
 
 
 def test_message_prefix_explicit_blank_kept():

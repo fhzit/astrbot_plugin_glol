@@ -23,31 +23,34 @@ def test_status_label_known_and_passthrough():
     assert status_label("") == "未知"
 
 
-def test_format_stats_plain_and_markdown():
+def test_format_stats_is_markdown():
     live = LiveStats(online=26, mp=8)
     stats = AdminStats(total=1024, verified=998, new_24h=6, pending=3)
     visitors = DailyVisitors(current=128, previous=90)
 
-    plain = format_stats(live, stats, visitors, prefix="网上桂林")
-    assert plain.splitlines()[0] == "网上桂林"
-    assert "联机在线：8 人" in plain
-    assert "全站在线：26 人" in plain
-    assert "今日访客：128 人" in plain
-    assert "用户总数：1024 人" in plain
-    assert "24 小时新增：6 人" in plain
-    assert "待处理反馈：3 条" in plain
-    assert "**" not in plain
+    text = format_stats(live, stats, visitors, prefix="网上桂林")
+    lines = text.splitlines()
+    assert lines[0] == "网上桂林"
+    assert lines[1] == "**网上桂林 · 实时数据**"
+    assert "- **联机在线**：8 人（联机服已进入）" in text
+    assert "- **全站在线**：26 人（5 分钟内活跃）" in text
+    assert "- **今日访客**：128 人" in text
+    assert "- **用户总数**：1024 人" in text
+    assert "24 小时新增 6 人" in text
+    assert "待处理反馈 3 条" in text
+    assert text.rstrip().splitlines()[-1].startswith("> 数据时间 ")
 
-    markdown = format_stats(live, stats, visitors, prefix="", style="markdown")
-    assert markdown.startswith("**网上桂林 · 实时数据**")
-    assert "**8**" in markdown
+
+def test_format_stats_without_prefix_starts_with_heading():
+    text = format_stats(LiveStats(online=1, mp=1), None, None, prefix="")
+    assert text.startswith("**网上桂林 · 实时数据**")
 
 
 def test_format_stats_without_admin_data():
     text = format_stats(LiveStats(online=1, mp=0), None, None)
-    assert "联机在线：0 人" in text
-    assert "今日访客：— 人" in text
-    assert "用户总数：— 人" in text
+    assert "- **联机在线**：0 人" in text
+    assert "- **今日访客**：— 人" in text
+    assert "- **用户总数**：— 人" in text
     # 后台不可用时不出现「待处理反馈」这类后台字段
     assert "待处理反馈" not in text
 
@@ -63,12 +66,12 @@ def test_format_feedback_push_truncates_body_and_shows_meta():
         nickname="漓江访客",
     )
     text = format_feedback_push(item, max_chars=50, prefix="网上桂林")
-    assert "新的用户反馈 · 其他" in text
-    assert "标题：游戏没声音" in text
-    assert "内容：" in text and text.count("很") <= 51
+    assert "**新的用户反馈 · 其他**" in text
+    assert "- **标题**：游戏没声音" in text
+    assert "- **内容**：" in text and text.count("很") <= 51
     assert "漓江访客" in text
     assert "已收到，正在确认细节" in text
-    assert "编号：2ca8d7dc-d24c" in text
+    assert "- **编号**：`2ca8d7dc-d24c`" in text
 
 
 def test_format_feedback_list_limits():
@@ -77,8 +80,9 @@ def test_format_feedback_list_limits():
         for i in range(3)
     ]
     text = format_feedback_list(items, limit=2)
-    assert "待处理反馈：3 条" in text
-    assert "标题0" in text and "标题1" in text
+    assert "**待处理反馈**" in text
+    assert "共 **3** 条" in text
+    assert "1. **标题0**" in text and "2. **标题1**" in text
     assert "标题2" not in text
     assert "还有 1 条未显示" in text
 
@@ -92,11 +96,11 @@ def test_format_status_report():
         live_ok=True, admin_ready=False, bridge_ready=True,
         push_targets=2, poll_seconds=120, pushed=4, prefix="网上桂林",
     )
-    assert "公开接口：正常" in text
-    assert "管理员账号：未配置" in text
-    assert "反馈令牌：已配置" in text
-    assert "推送目标：2 个会话" in text
-    assert "本次已推送：4 条" in text
+    assert "- **公开接口**：正常" in text
+    assert "- **管理员账号**：未配置" in text
+    assert "- **反馈令牌**：已配置" in text
+    assert "- **推送目标**：2 个会话" in text
+    assert "- **已推送记录**：4 条" in text
 
 
 def test_fmt_time_is_beijing():

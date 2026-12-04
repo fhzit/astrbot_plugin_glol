@@ -2,7 +2,7 @@ name: astrbot_plugin_glol
 display_name: 网上桂林数据助手
 desc: 在白名单群聊查询网上桂林（桂林OL）的联机在线人数、今日访客与用户总数，并把玩家提交的新反馈自动推送到群聊。
 short_desc: 桂林OL 在线数据 + 反馈推送
-version: v1.0.0
+version: v1.1.0
 author: fhzit
 repo: https://github.com/fhzit/astrbot_plugin_glol
 support_platforms:

@@ -61,7 +61,7 @@ def test_group_whitelist_allows_and_learns_umo(tmp_path, monkeypatch):
     plugin.stats.snapshot = fake_snapshot
     event = FakeEvent(group_id="123", umo="aiocqhttp:GroupMessage:123")
     _collect(plugin.glol_stats(event))
-    assert "联机在线：2 人" in event.results[0]
+    assert "- **联机在线**：2 人" in event.results[0]
     assert plugin.targets.get("123") == "aiocqhttp:GroupMessage:123"
     # 学习结果已落盘
     saved = json.loads((tmp_path / "targets.json").read_text(encoding="utf-8"))
@@ -79,7 +79,7 @@ def test_private_allowed_by_default(tmp_path, monkeypatch):
     plugin.stats.snapshot = fake_snapshot
     event = FakeEvent(group_id="", umo="aiocqhttp:FriendMessage:u1")
     _collect(plugin.glol_stats(event))
-    assert "联机在线：1 人" in event.results[0]
+    assert "- **联机在线**：1 人" in event.results[0]
 
 
 def test_private_can_be_denied(tmp_path, monkeypatch):
@@ -115,7 +115,7 @@ def test_partial_admin_data_notes_degradation(tmp_path, monkeypatch):
     event = FakeEvent(group_id="123")
     _collect(plugin.glol_stats(event))
     text = event.results[0]
-    assert "今日访客：— 人" in text
+    assert "- **今日访客**：— 人" in text
     assert "需要管理员账号" in text
 
 
@@ -135,16 +135,16 @@ def test_admin_data_rendered_when_available(tmp_path, monkeypatch):
     event = FakeEvent(group_id="123")
     _collect(plugin.glol_stats(event))
     text = event.results[0]
-    assert "今日访客：128 人" in text
-    assert "用户总数：1024 人" in text
-    assert "待处理反馈：3 条" in text
+    assert "- **今日访客**：128 人" in text
+    assert "- **用户总数**：1024 人" in text
+    assert "待处理反馈 3 条" in text
 
 
 def test_feedback_command_requires_token(tmp_path, monkeypatch):
     plugin = _plugin(tmp_path, monkeypatch, {"group_ids": "123"})
     event = FakeEvent(group_id="123")
     _collect(plugin.glol_feedback(event))
-    assert "bridge_token" in event.results[0]
+    assert "反馈队列令牌" in event.results[0]
 
 
 def test_feedback_command_lists_items(tmp_path, monkeypatch):
@@ -161,15 +161,6 @@ def test_feedback_command_lists_items(tmp_path, monkeypatch):
     assert "没声音" in event.results[0]
 
 
-def test_target_command_reports_umo(tmp_path, monkeypatch):
-    plugin = _plugin(tmp_path, monkeypatch, {"group_ids": "123"})
-    event = FakeEvent(group_id="123", umo="aiocqhttp:GroupMessage:123")
-    _collect(plugin.glol_target(event))
-    text = event.results[0]
-    assert "aiocqhttp:GroupMessage:123" in text
-    assert "已在白名单内" in text
-
-
 def test_status_command_plain_allowed(tmp_path, monkeypatch):
     plugin = _plugin(tmp_path, monkeypatch, {"group_ids": "123"})
 
@@ -182,28 +173,28 @@ def test_status_command_plain_allowed(tmp_path, monkeypatch):
     event = FakeEvent(group_id="123")
     _collect(plugin.glol_status(event))
     text = event.results[0]
-    assert "公开接口：正常" in text
-    assert "管理员账号：未配置" in text
+    assert "- **公开接口**：正常" in text
+    assert "- **管理员账号**：未配置" in text
 
 
 def test_commands_registered_with_aliases():
-    """指令名与别名必须覆盖 README 里宣传的写法。"""
+    """指令集必须正好是这四个（旧的 /桂林、/桂林数据、/桂林目标 已移除）。"""
     expected = {
-        "glol_stats": {"桂林", "glol", "桂林数据", "桂林在线", "在线人数"},
-        "glol_feedback": {"桂林反馈", "glol反馈"},
-        "glol_status": {"桂林状态", "glol状态"},
-        "glol_target": {"桂林目标", "glol目标"},
+        "glol_stats": ("在线人数", {"glol"}),
+        "glol_feedback": ("反馈列表", {"glol反馈"}),
+        "glol_status": ("桂林状态", {"glol状态"}),
     }
     actual = {
-        "glol_stats": plugin_main.STATS_COMMANDS | {"桂林"},
-        "glol_feedback": plugin_main.FEEDBACK_COMMANDS | {"桂林反馈"},
-        "glol_status": plugin_main.STATUS_COMMANDS | {"桂林状态"},
-        "glol_target": plugin_main.TARGET_COMMANDS | {"桂林目标"},
+        "glol_stats": (plugin_main.STATS_COMMANDS, plugin_main.STATS_COMMANDS),
+        "glol_feedback": (plugin_main.FEEDBACK_COMMANDS, plugin_main.FEEDBACK_COMMANDS),
+        "glol_status": (plugin_main.STATUS_COMMANDS, plugin_main.STATUS_COMMANDS),
     }
-    assert actual == expected
-    # 别名不得与主指令名重复，否则 AstrBot 注册时会出现两条同形指令
+    assert actual == {key: (alias, alias) for key, (_, alias) in expected.items()}
     for method_name in expected:
         assert callable(getattr(plugin_main.GlolPlugin, method_name))
+    # 被移除的指令不应再挂在这个类上
+    assert not hasattr(plugin_main.GlolPlugin, "glol_target")
+    assert not hasattr(plugin_main, "TARGET_COMMANDS")
 
 
 def test_initialize_without_tokens_starts_no_polling(tmp_path, monkeypatch):

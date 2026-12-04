@@ -1,15 +1,27 @@
 {
-  "base_url": {
-    "description": "站点地址",
-    "type": "string",
-    "default": "https://glol.rcpd.cc",
-    "hint": "网上桂林的站点根地址，不要带末尾斜杠。插件只读 /api/live、/api/admin/* 与 /api/bridge/pending 三类接口。"
-  },
   "group_ids": {
     "description": "授权群号白名单",
     "type": "text",
     "default": "",
-    "hint": "只有这里的群可以使用指令，并接收自动反馈推送。QQ 填纯群号（如 123456789），QQ 官方机器人填群 openid；逗号或换行分隔。把机器人拉进群后发送 /桂林目标 可取得会话标识。"
+    "hint": "只有这里的群可以使用指令，并接收自动反馈推送。QQ 填纯群号（如 123456789），QQ 官方机器人填群 openid；逗号或换行分隔。把机器人拉进群后在该群发一次 /在线人数，插件会自动记住群会话，无需再手填推送会话。"
+  },
+  "admin_email": {
+    "description": "管理员账号（今日访客 / 用户总数）",
+    "type": "string",
+    "default": "",
+    "hint": "在这一页直接填写即可，保存后自动生效。需要站点上角色为 admin 的账号：今日访客与用户总数只能从后台接口读取。留空时这两项显示为「—」，其余数据正常。"
+  },
+  "admin_password": {
+    "description": "管理员密码",
+    "type": "string",
+    "default": "",
+    "hint": "与上面的管理员账号配套。插件登录一次后缓存会话，过期自动续期；连续失败会退避 5 分钟，避免触发站点登录限流或账号锁定。修改后重新保存配置即可生效。"
+  },
+  "bridge_token": {
+    "description": "反馈队列令牌",
+    "type": "string",
+    "default": "",
+    "hint": "站点 BRIDGE_TOKEN。填了才会自动推送用户反馈，也才能用 /反馈列表 查看队列。插件只用它发 GET，不会写回反馈状态。留空时只做数据查询。"
   },
   "allow_private": {
     "description": "允许私聊查询",
@@ -17,35 +29,17 @@
     "default": true,
     "hint": "开启后私聊机器人也可查询（只读公开数据）。自动反馈推送始终只发群聊。"
   },
-  "admin_email": {
-    "description": "管理员账号（可选）",
-    "type": "string",
-    "default": "",
-    "hint": "今日访客与用户总数只能从站点后台接口读取，需要一个角色为 admin 的账号。留空时这两项显示为「—」，其余数据正常。"
-  },
-  "admin_password": {
-    "description": "管理员密码（可选）",
-    "type": "string",
-    "default": "",
-    "hint": "与 admin_email 配套。插件登录一次后缓存 glol_session，过期自动续期；连续失败会退避 5 分钟，避免触发站点登录限流或锁定。"
-  },
-  "bridge_token": {
-    "description": "反馈队列令牌（可选）",
-    "type": "string",
-    "default": "",
-    "hint": "站点 BRIDGE_TOKEN。填了才会自动推送用户反馈，也才能用 /桂林反馈 查看队列。插件只用它发 GET，不会写回反馈状态。留空时只做数据查询。"
-  },
   "feedback_push": {
     "description": "自动推送用户反馈",
     "type": "bool",
     "default": true,
-    "hint": "开启后按下面的间隔拉取反馈队列，把新记录推送到白名单群。未配置 bridge_token 时本开关无效。"
+    "hint": "开启后按下面的间隔拉取反馈队列，把新记录推送到白名单群。未配置反馈队列令牌时本开关无效。"
   },
   "feedback_poll_seconds": {
     "description": "反馈轮询间隔（秒）",
     "type": "int",
     "default": 120,
-    "hint": "允许 30-3600，填 0 表示不轮询（仅手动 /桂林反馈 查看）。建议 60-300 秒：站点反馈桥本身是 5 分钟一轮，更密的轮询没有意义。"
+    "hint": "允许 30-3600，填 0 表示不轮询（仅手动 /反馈列表 查看）。建议 60-300 秒：站点反馈桥本身是 5 分钟一轮，更密的轮询没有意义。"
   },
   "feedback_push_statuses": {
     "description": "推送哪些反馈状态",
@@ -81,7 +75,13 @@
     "description": "默认平台实例 ID",
     "type": "string",
     "default": "aiocqhttp",
-    "hint": "仅用于把群号拼成推送会话（群号已白名单但插件还没在该群收到过消息时）。多适配器部署时填实际实例 ID；不确定就保持默认，并在每个群里发一次 /桂林目标。"
+    "hint": "仅用于把群号拼成推送会话（群号已白名单但插件还没在该群收到过消息时）。多适配器部署时填实际实例 ID；不确定就保持默认，并在每个群里发一次 /在线人数。"
+  },
+  "base_url": {
+    "description": "站点地址",
+    "type": "string",
+    "default": "https://glol.rcpd.cc",
+    "hint": "网上桂林的站点根地址，不要带末尾斜杠。插件只读 /api/live、/api/admin/* 与 /api/bridge/pending 三类接口。"
   },
   "request_timeout_seconds": {
     "description": "请求超时（秒）",
@@ -99,13 +99,6 @@
     "description": "消息前缀",
     "type": "string",
     "default": "网上桂林",
-    "hint": "每条回复与推送的第一行，留空则不加。"
-  },
-  "format_style": {
-    "description": "消息风格",
-    "type": "string",
-    "default": "plain",
-    "options": ["plain", "markdown"],
-    "hint": "plain：纯文本，QQ 里不会被符号干扰；markdown：加粗标题与字段名，适合 Telegram / 飞书 / Discord。"
+    "hint": "每条回复与推送的第一行，留空则不加。输出格式固定为 Markdown，不再提供风格开关。"
   }
 }
