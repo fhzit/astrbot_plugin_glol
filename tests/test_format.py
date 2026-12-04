@@ -32,8 +32,11 @@ def test_format_stats_is_markdown():
     lines = text.splitlines()
     assert lines[0] == "网上桂林"
     assert lines[1] == "**网上桂林 · 实时数据**"
-    assert "- **联机在线**：8 人（联机服已进入）" in text
-    assert "- **全站在线**：26 人（5 分钟内活跃）" in text
+    assert "- **联机在线**：8 人" in text
+    assert "- **全站在线**：26 人" in text
+    # 括号解释已按需求移除，聊天里只留数字
+    assert "联机服已进入" not in text
+    assert "分钟内活跃" not in text
     assert "- **今日访客**：128 人" in text
     assert "- **用户总数**：1024 人" in text
     assert "24 小时新增 6 人" in text
@@ -74,17 +77,45 @@ def test_format_feedback_push_truncates_body_and_shows_meta():
     assert "- **编号**：`2ca8d7dc-d24c`" in text
 
 
-def test_format_feedback_list_limits():
+def test_format_feedback_list_is_a_table():
     items = [
-        FeedbackItem(id=f"id{i}", kind="其他", title=f"标题{i}", status="submitted", submitted_at=1795498520 + i)
+        FeedbackItem(
+            id=f"id{i}",
+            kind="其他",
+            title=f"标题{i}",
+            status="submitted",
+            submitted_at=1795498520 + i,
+            nickname=f"用户{i}",
+        )
         for i in range(3)
     ]
     text = format_feedback_list(items, limit=2)
+    lines = text.splitlines()
     assert "**待处理反馈**" in text
     assert "共 **3** 条" in text
-    assert "1. **标题0**" in text and "2. **标题1**" in text
+    header = next(line for line in lines if line.startswith("| 标题"))
+    assert "| 类型" in header and "| 状态" in header and "| 提交人" in header
+    table_rows = [line for line in lines if line.startswith("|")]
+    assert len(table_rows) == 4  # 表头 + 分隔行 + 2 个数据行
+    assert table_rows[0].startswith("| 标题")
+    assert set(table_rows[1].replace("|", "").strip()) <= {"-", " "}  # 分隔行
+    assert table_rows[2].startswith("| 标题0")
+    assert "标题0" in text and "标题1" in text
     assert "标题2" not in text
     assert "还有 1 条未显示" in text
+
+
+def test_feedback_table_cells_escape_pipes_and_truncate():
+    long_title = "很长" * 40
+    item = FeedbackItem(
+        id="x", kind="其他", title=f"含|竖线{long_title}", status="submitted",
+        submitted_at=1795498520, nickname="人",
+    )
+    text = format_feedback_list([item], limit=5)
+    body = [line for line in text.splitlines() if line.startswith("|")][2]
+    assert body.count("|") == 6  # 5 列 = 6 个竖线，单元格内的竖线已被替换
+    assert "／" in body  # 竖线被换成全角斜线
+    assert "…" in body
 
 
 def test_format_feedback_list_empty():

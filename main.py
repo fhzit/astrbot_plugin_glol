@@ -83,7 +83,7 @@ class GlolPlugin(Star):
             self.plugin_config,
             self.client,
             self.ledger,
-            Pusher(self.context, logger),
+            Pusher(self.context, logger, max_chars=self.plugin_config.max_message_chars),
             logger,
         )
         self._poll_task: Optional[asyncio.Task] = None
@@ -141,12 +141,72 @@ class GlolPlugin(Star):
     # ------------------------------------------------------------------
 
     async def _resolve_targets(self) -> List[str]:
-        """所有可用的主动推送会话：显式配置 + 学习到的 + 群号拼装。"""
+        """所有可用的主动推送会话：显式配置 + 学习到的 + 真实适配器补全。
+
+        优先级与去重都是按「群」来做，而不是按 UMO 字符串：
+
+        1. ``push_umos``：显式指定，直接用；
+        2. 学习到的 UMO：插件真实收到过消息的会话，平台实例 ID 一定正确；
+        3. 白名单里还没说过话的群：用**已加载的平台实例 ID** 拼装。
+
+        第 3 步必须读真实适配器，不能猜：QQ 官方适配器的实例 ID 是面板里起的名字
+        （如 ``csg_official``），猜成 ``qq_official`` 会得到一个不存在的会话，
+        ``send_message`` 每轮返回 False 并刷告警。
+        """
+        group_of = lambda umo: umo.split(":", 2)[2] if umo.count(":") >= 2 else ""
+
         umos: List[str] = []
-        for umo in list(self.plugin_config.push_umos) + self.targets.all() + self.plugin_config.derived_umos():
+        covered: set = set()  # 已有真实会话的群标识
+
+        for umo in self.plugin_config.push_umos:
             if umo and umo not in umos:
                 umos.append(umo)
+                covered.add(group_of(umo))
+
+        for umo in self.targets.all():
+            if umo and umo not in umos:
+                umos.append(umo)
+                covered.add(group_of(umo))
+
+        for group_id in self.plugin_config.group_ids:
+            if group_id in covered:
+                continue  # 已经有真实会话，别再拼一个可能不存在的
+            for umo in self._derived_umos_for(group_id):
+                if umo not in umos:
+                    umos.append(umo)
+                    covered.add(group_id)
+
         return umos
+
+    def _derived_umos_for(self, group_id: str) -> List[str]:
+        """用**已加载**的群聊平台实例 ID 把群标识拼成 UMO。
+
+        只处理确实加载着的适配器：拼给不存在的平台，发送时必然失败。
+        """
+        platform_manager = getattr(self.context, "platform_manager", None)
+        instances = getattr(platform_manager, "platform_insts", None) or []
+        candidates: List[str] = []
+
+        for inst in instances:
+            meta = getattr(inst, "meta", None)
+            try:
+                info = meta() if callable(meta) else None
+            except Exception:  # noqa: BLE001
+                continue
+            if info is None:
+                continue
+            platform_id = str(getattr(info, "id", "") or "")
+            if not platform_id:
+                continue
+            umo = f"{platform_id}:GroupMessage:{group_id}"
+            if umo not in candidates:
+                candidates.append(umo)
+
+        if candidates:
+            return candidates
+        # 没有可枚举的适配器（测试/旧版本）时退回配置里的 platform_id。
+        platform_id = self.plugin_config.platform_id
+        return [f"{platform_id}:GroupMessage:{group_id}"] if platform_id else []
 
     async def _poll_loop(self):
         """按配置间隔轮询反馈队列；单轮失败只记日志，不退出循环。"""

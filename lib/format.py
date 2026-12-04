@@ -88,12 +88,12 @@ def format_stats(
     """
     lines = _header(prefix, "网上桂林 · 实时数据")
 
-    # 联机在线人数是首页「联机模式」卡的真值；全站在线是 5 分钟活跃会话，
-    # 两者含义不同，分开写清楚，避免读者把浏览网页的人当成在服务器里的人。
+    # 联机在线人数是首页「联机模式」卡的真值；全站在线是 5 分钟活跃会话。
+    # 两个口径的区别写进 README 与配置说明即可，聊天里只留数字，读者不需要括号解释。
     mp = live.mp if live else None
     online = live.online if live else None
-    lines.append(f"- **联机在线**：{fmt_count(mp)} 人（联机服已进入）")
-    lines.append(f"- **全站在线**：{fmt_count(online)} 人（5 分钟内活跃）")
+    lines.append(f"- **联机在线**：{fmt_count(mp)} 人")
+    lines.append(f"- **全站在线**：{fmt_count(online)} 人")
     lines.append(f"- **今日访客**：{fmt_count(visitors.current if visitors else None)} 人")
     lines.append(f"- **用户总数**：{fmt_count(stats.total if stats else None)} 人")
 
@@ -144,30 +144,53 @@ def format_feedback_push(item: FeedbackItem, max_chars: int = 300, prefix: str =
 
 
 def format_feedback_list(items: List[FeedbackItem], limit: int = 10, prefix: str = "") -> str:
-    """渲染反馈队列摘要（``/反馈列表`` 指令用，Markdown）。"""
+    """渲染反馈队列摘要（``/反馈列表`` 指令用），表格形式。
+
+    表格比逐条两行的列表更容易横向扫读状态；列宽按内容裁剪，避免标题过长把表格撑歪。
+    QQ 官方机器人对表格的支持弱于标题/列表，若某端不渲染会退化成竖线文本——这仍然
+    比一长串两行记录好读。
+
+    Args:
+        items: 待处理反馈。
+        limit: 最多展示几行。
+        prefix: 首行前缀。
+
+    Returns:
+        多行 Markdown 文本。
+    """
     lines = _header(prefix, "待处理反馈")
     if not items:
         lines.append("反馈队列是空的，暂时没有待处理记录。")
         return "\n".join(lines)
 
+    shown = items[:limit]
     lines.append(f"共 **{len(items)}** 条，按最近更新排序。")
     lines.append("")
-    for index, item in enumerate(items[:limit], start=1):
-        stamp = fmt_time(item.submitted_at)
-        title = item.title or "（无标题）"
-        kind = f"（{item.kind}）" if item.kind else ""
-        lines.append(f"{index}. **{title}**{kind} —— {status_label(item.status)}")
-        detail: List[str] = []
-        if item.nickname:
-            detail.append(item.nickname)
-        if stamp:
-            detail.append(stamp)
-        detail.append(f"`{item.id[:8]}`")
-        lines.append(f"   {' · '.join(detail)}")
+    lines.append("| 标题 | 类型 | 状态 | 提交人 | 时间 |")
+    lines.append("| --- | --- | --- | --- | --- |")
+    for item in shown:
+        lines.append(
+            "| {title} | {kind} | {status} | {nick} | {time} |".format(
+                title=_cell(item.title or "（无标题）", 24),
+                kind=_cell(item.kind or DASH, 8),
+                status=_cell(status_label(item.status), 10),
+                nick=_cell(item.nickname or DASH, 10),
+                time=_cell(fmt_time(item.submitted_at) or DASH, 11),
+            )
+        )
+
     if len(items) > limit:
         lines.append("")
         lines.append(f"> 还有 {len(items) - limit} 条未显示。")
     return "\n".join(lines)
+
+
+def _cell(text: str, limit: int) -> str:
+    """把单元格内容压成一行并截断，避免竖线破坏表格结构。"""
+    flat = " ".join(str(text or "").split()).replace("|", "／")
+    if len(flat) > limit:
+        flat = flat[: limit - 1].rstrip() + "…"
+    return flat or DASH
 
 
 def format_status_report(

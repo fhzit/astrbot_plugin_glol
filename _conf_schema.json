@@ -1,9 +1,9 @@
 {
   "group_ids": {
-    "description": "授权群号白名单",
+    "description": "授权群 / 群 openid 白名单",
     "type": "text",
     "default": "",
-    "hint": "只有这里的群可以使用指令，并接收自动反馈推送。QQ 填纯群号（如 123456789），QQ 官方机器人填群 openid；逗号或换行分隔。把机器人拉进群后在该群发一次 /在线人数，插件会自动记住群会话，无需再手填推送会话。"
+    "hint": "只有这里的群可以使用指令，并接收自动反馈推送。QQ 官方机器人填群 openid（把机器人拉进群后在该群发一次 /在线人数，日志里会打印，或见 /桂林状态）；OneBot 填纯群号；逗号或换行分隔。"
   },
   "admin_email": {
     "description": "管理员账号（今日访客 / 用户总数）",
@@ -69,13 +69,13 @@
     "description": "额外推送会话（可选）",
     "type": "text",
     "default": "",
-    "hint": "形如 aiocqhttp:GroupMessage:123456789。一般不用填：白名单群里发过一次指令后，插件会自动记住该群的会话标识。需要推到白名单之外的群时再写这里。"
+    "hint": "形如 qq_official:GroupMessage:GROUP_OPENID 或 aiocqhttp:GroupMessage:123456789。一般不用填：白名单群里发过一次指令后会自动记住。需要推到白名单之外的群时再写这里。"
   },
   "platform_id": {
     "description": "默认平台实例 ID",
     "type": "string",
-    "default": "aiocqhttp",
-    "hint": "仅用于把群号拼成推送会话（群号已白名单但插件还没在该群收到过消息时）。多适配器部署时填实际实例 ID；不确定就保持默认，并在每个群里发一次 /在线人数。"
+    "default": "qq_official",
+    "hint": "把群标识拼成推送会话时用的平台实例 ID。QQ 官方机器人填 qq_official，OneBot 填 aiocqhttp。这个值不用猜：白名单群里发过一次指令后插件会记住真实会话，这里只作为兜底。"
   },
   "base_url": {
     "description": "站点地址",
@@ -94,6 +94,12 @@
     "type": "int",
     "default": 30,
     "hint": "同一份数据在这个窗口内复用，避免群里连着问几次就打满站点接口。填 0 表示每次都实时取。"
+  },
+  "max_message_chars": {
+    "description": "单条消息字符上限",
+    "type": "int",
+    "default": 1500,
+    "hint": "超过就按行拆成多条依次发送（不丢内容）。QQ 官方机器人单条内容有长度上限，超长会整条失败，建议保持 1500 或更低。"
   },
   "message_prefix": {
     "description": "消息前缀",

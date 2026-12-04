@@ -27,12 +27,23 @@ class FakeEvent:
         return text
 
 
+class _FakeContext:
+    """最小 Context 桩：能挂 platform_manager，也能接收 send_message。"""
+
+    def __init__(self):
+        self.sent = []
+
+    async def send_message(self, umo, chain):
+        self.sent.append((umo, str(chain)))
+        return True
+
+
 def _plugin(tmp_path, monkeypatch, mapping=None):
     """构造一个数据目录指向 tmp 的插件实例。"""
     monkeypatch.setattr(plugin_main, "_data_dir", lambda: str(tmp_path))
     monkeypatch.setattr(plugin_main.logger, "warning", lambda *a, **k: None)
     monkeypatch.setattr(plugin_main.logger, "info", lambda *a, **k: None)
-    return plugin_main.GlolPlugin(context=object(), config=mapping or {})
+    return plugin_main.GlolPlugin(context=_FakeContext(), config=mapping or {})
 
 
 def _collect(gen):
@@ -230,3 +241,58 @@ def test_ledger_file_lives_under_data_dir(tmp_path, monkeypatch):
     plugin = _plugin(tmp_path, monkeypatch, {})
     assert str(plugin.ledger.path) == str(tmp_path / "pushed.json")
     assert str(plugin.targets.path) == str(tmp_path / "targets.json")
+
+
+class FakeMeta:
+    def __init__(self, pid):
+        self.id = pid
+        self.name = "qq_official"
+
+
+class FakeInst:
+    def __init__(self, pid, name="qq_official"):
+        self._pid = pid
+        self._name = name
+
+    def meta(self):
+        return type("M", (), {"id": self._pid, "name": self._name})()
+
+
+def test_resolve_targets_uses_real_platform_instance_ids(tmp_path, monkeypatch):
+    """白名单群还没说过话时，拼装必须用真实适配器 ID，而不是猜 qq_official。"""
+    plugin = _plugin(tmp_path, monkeypatch, {"group_ids": "GROUP_A", "platform_id": "qq_official"})
+    plugin.context.platform_manager = type(
+        "PM", (), {"platform_insts": [FakeInst("csg_official")]}
+    )()
+    targets = asyncio.run(plugin._resolve_targets())
+    assert targets == ["csg_official:GroupMessage:GROUP_A"]
+
+
+def test_resolve_targets_prefers_learned_umo_and_skips_derivation(tmp_path, monkeypatch):
+    """已经学过真会话的群，不再拼第二个可能不存在的目标。"""
+    plugin = _plugin(tmp_path, monkeypatch, {"group_ids": "GROUP_A"})
+    plugin.context.platform_manager = type(
+        "PM", (), {"platform_insts": [FakeInst("csg_official")]}
+    )()
+    plugin.targets.remember("GROUP_A", "csg_official:GroupMessage:GROUP_A")
+    targets = asyncio.run(plugin._resolve_targets())
+    assert targets == ["csg_official:GroupMessage:GROUP_A"]
+
+
+def test_resolve_targets_includes_unvisited_groups_only(tmp_path, monkeypatch):
+    plugin = _plugin(tmp_path, monkeypatch, {"group_ids": "GROUP_A,GROUP_B"})
+    plugin.context.platform_manager = type(
+        "PM", (), {"platform_insts": [FakeInst("csg_official")]}
+    )()
+    plugin.targets.remember("GROUP_A", "csg_official:GroupMessage:GROUP_A")
+    targets = asyncio.run(plugin._resolve_targets())
+    assert "csg_official:GroupMessage:GROUP_A" in targets
+    assert "csg_official:GroupMessage:GROUP_B" in targets
+    assert len(targets) == 2
+
+
+def test_resolve_targets_falls_back_to_config_platform(tmp_path, monkeypatch):
+    """拿不到适配器列表时退回配置的 platform_id（测试/旧版本兼容）。"""
+    plugin = _plugin(tmp_path, monkeypatch, {"group_ids": "GROUP_A", "platform_id": "aiocqhttp"})
+    targets = asyncio.run(plugin._resolve_targets())
+    assert targets == ["aiocqhttp:GroupMessage:GROUP_A"]

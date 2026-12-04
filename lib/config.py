@@ -19,6 +19,7 @@ DEFAULT_POLL_SECONDS = 120
 MIN_POLL_SECONDS = 30
 DEFAULT_PUSH_LIMIT = 5
 DEFAULT_FEEDBACK_CHARS = 300
+DEFAULT_MAX_MESSAGE_CHARS = 1500
 DEFAULT_PREFIX = "网上桂林"
 
 # 群标识：OneBot 是纯数字群号，QQ 官方适配器是字母数字 openid。
@@ -136,7 +137,7 @@ class GlolConfig:
     bridge_token: str = ""
     group_ids: List[str] = field(default_factory=list)
     allow_private: bool = True
-    platform_id: str = "aiocqhttp"
+    platform_id: str = "qq_official"
     push_umos: List[str] = field(default_factory=list)
     feedback_push: bool = True
     feedback_poll_seconds: int = DEFAULT_POLL_SECONDS
@@ -146,6 +147,7 @@ class GlolConfig:
     push_existing_on_first_run: bool = False
     request_timeout_seconds: int = DEFAULT_TIMEOUT
     cache_seconds: int = DEFAULT_CACHE_SECONDS
+    max_message_chars: int = DEFAULT_MAX_MESSAGE_CHARS
     message_prefix: str = DEFAULT_PREFIX
     dropped_groups: List[str] = field(default_factory=list)
     dropped_umos: List[str] = field(default_factory=list)
@@ -159,7 +161,7 @@ class GlolConfig:
         if not base_url.startswith(("http://", "https://")):
             base_url = DEFAULT_BASE_URL
 
-        platform_id = str(mapping.get("platform_id") or "aiocqhttp").strip() or "aiocqhttp"
+        platform_id = str(mapping.get("platform_id") or "qq_official").strip() or "qq_official"
         raw_groups = mapping.get("group_ids")
         raw_umos = mapping.get("push_umos")
         prefix = mapping.get("message_prefix")
@@ -184,6 +186,7 @@ class GlolConfig:
             push_existing_on_first_run=_as_bool(mapping.get("push_existing_on_first_run"), False),
             request_timeout_seconds=_as_int(mapping.get("request_timeout_seconds"), DEFAULT_TIMEOUT, minimum=1),
             cache_seconds=_as_int(mapping.get("cache_seconds"), DEFAULT_CACHE_SECONDS, minimum=0),
+            max_message_chars=_as_int(mapping.get("max_message_chars"), DEFAULT_MAX_MESSAGE_CHARS, minimum=200),
             message_prefix=DEFAULT_PREFIX if prefix is None else str(prefix).strip(),
             dropped_groups=dropped_group_values(raw_groups),
             dropped_umos=dropped_umo_values(raw_umos),
